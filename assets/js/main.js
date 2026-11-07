@@ -127,7 +127,7 @@
           if (j.ok) { msg.className = 'form-msg ok'; msg.textContent = j.message || 'Thank you! We have received your message and will reply shortly.'; form.reset(); }
           else { msg.className = 'form-msg err'; msg.textContent = j.message || 'Sorry, something went wrong. Please call or WhatsApp us instead.'; }
         })
-        .catch(function () { msg.className = 'form-msg err'; msg.textContent = 'We could not send your message. Please call or WhatsApp us on +880 1614 109215.'; })
+        .catch(function () { msg.className = 'form-msg err'; msg.textContent = 'We could not send your message. Please call or WhatsApp us on +880 1607 645595.'; })
         .then(function () { btn.disabled = false; btn.innerHTML = label; });
     });
   }

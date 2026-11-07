@@ -25,7 +25,7 @@ assets/img/ team/ flags/ fonts/
 
 | Change | Where |
 |---|---|
-| Phone, address, hours | Search all `*.html` for `1614 109215`, `Choto Kalibari`, `10 am` |
+| Phone, address, hours | Search all `*.html` for `1607 645595`, `Choto Kalibari`, `10 am` |
 | Open/closed badge hours | `status()` in `assets/js/main.js` |
 | Colours | `:root` variables at the top of `assets/css/style.css` |
 | Testimonials | `index.html`, section "Student stories" |
