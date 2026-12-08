@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
+Disallow: /portal/
 Sitemap: https://nextwayedu.com/sitemap.xml

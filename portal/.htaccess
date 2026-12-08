@@ -1,0 +1,13 @@
+# Nextway student portal
+Options -Indexes
+DirectoryIndex index.php
+
+# Code, schema and sample settings are never served directly
+<FilesMatch "^(config\.sample\.php|\.user\.ini)$">
+Require all denied
+</FilesMatch>
+RedirectMatch 404 ^/portal/(lib|sql)(/|$)
+
+<IfModule mod_headers.c>
+Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>
