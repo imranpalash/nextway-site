@@ -6,6 +6,11 @@
   d.querySelectorAll('[data-confirm]').forEach(function (b) {
     b.addEventListener('click', function (e) { if (!window.confirm(b.getAttribute('data-confirm'))) e.preventDefault(); });
   });
+  // Select-all checkbox
+  d.querySelectorAll('[data-check-all]').forEach(function (all) {
+    var boxes = all.closest('table').querySelectorAll('tbody input[type=checkbox]');
+    all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
+  });
   // Print button
   d.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
   // Country checkboxes: stop at the limit

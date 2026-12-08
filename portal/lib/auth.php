@@ -139,3 +139,32 @@ function password_problem(string $pw): ?string
     if (mb_strlen($pw) > 200) return 'That password is too long.';
     return null;
 }
+
+/* ---------- Staff sign-in code (second step, optional) ---------- */
+
+function send_login_code(array $staff): void
+{
+    session_regenerate_id(true);
+    $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    // The code lives only in this browser's session, hashed; a new sign-in replaces it.
+    $_SESSION['pending_staff'] = ['id' => (int)$staff['id'], 'code_hash' => password_hash($code, PASSWORD_DEFAULT), 'expires' => time() + 600, 'tries' => 0];
+    audit('staff', (int)$staff['id'], 'login_code_sent');
+    send_mail($staff['email'], "Your Nextway staff sign-in code: $code",
+        "Hello {$staff['name']},\n\nYour sign-in code is: $code\n\nIt works for 10 minutes. If you did not just sign in, change your password and tell your admin.");
+}
+
+/** Returns the staff row when the code is right, or an error message. */
+function check_login_code(string $code)
+{
+    $p = $_SESSION['pending_staff'] ?? null;
+    if (!$p || $p['expires'] < time()) { unset($_SESSION['pending_staff']); return 'expired'; }
+    if ($p['tries'] >= 5) { unset($_SESSION['pending_staff']); return 'expired'; }
+    $_SESSION['pending_staff']['tries']++;
+    if (!preg_match('/^\d{6}$/', $code) || !password_verify($code, $p['code_hash'])) {
+        audit('staff', $p['id'], 'login_code_failed');
+        return 'That code is not right. Please check the latest email and try again.';
+    }
+    unset($_SESSION['pending_staff']);
+    $u = q_one('SELECT * FROM staff WHERE id = ? AND active = 1', [$p['id']]);
+    return $u ?: 'expired';
+}

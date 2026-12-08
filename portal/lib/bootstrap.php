@@ -47,6 +47,8 @@ require __DIR__ . '/applications.php';
 $__cfg = portal_config();
 date_default_timezone_set($__cfg['timezone']);
 
+if (PHP_SAPI === 'cli') return; // cron scripts: no headers or session
+
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');

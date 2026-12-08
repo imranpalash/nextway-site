@@ -40,6 +40,8 @@ CREATE TABLE applications (
   office VARCHAR(40) NOT NULL DEFAULT '',
   form_data MEDIUMTEXT NOT NULL,
   submitted_at DATETIME NULL,
+  closed_at DATETIME NULL,
+  files_purged_at DATETIME NULL,
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   UNIQUE KEY uq_applications_ref (ref),
@@ -60,6 +62,8 @@ CREATE TABLE documents (
   size_bytes INT UNSIGNED NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'uploaded',
   review_note VARCHAR(500) NOT NULL DEFAULT '',
+  reviewed_by INT UNSIGNED NULL,
+  reviewed_at DATETIME NULL,
   uploaded_at DATETIME NOT NULL,
   removed_at DATETIME NULL,
   KEY ix_documents_app (application_id),
@@ -75,6 +79,19 @@ CREATE TABLE notes (
   KEY ix_notes_app (application_id),
   CONSTRAINT fk_note_app FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
   CONSTRAINT fk_note_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE messages (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  application_id INT UNSIGNED NOT NULL,
+  sender_type VARCHAR(10) NOT NULL,
+  staff_id INT UNSIGNED NULL,
+  body TEXT NOT NULL,
+  read_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  KEY ix_messages_app (application_id),
+  CONSTRAINT fk_msg_app FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
+  CONSTRAINT fk_msg_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE stage_history (
@@ -98,7 +115,8 @@ CREATE TABLE audit_log (
   detail VARCHAR(255) NOT NULL DEFAULT '',
   ip VARCHAR(45) NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL,
-  KEY ix_audit_app (application_id)
+  KEY ix_audit_app (application_id),
+  KEY ix_audit_time (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE tokens (

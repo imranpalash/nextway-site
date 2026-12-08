@@ -9,6 +9,10 @@ if (is_post()) {
     $email = normalize_email(post_str('email', 190));
     $res = attempt_login('staff', $email, (string)($_POST['password'] ?? ''));
     if (is_array($res)) {
+        if (portal_config()['staff_login_code']) {
+            send_login_code($res);
+            redirect('/portal/staff/code.php');
+        }
         sign_in('staff', (int)$res['id']);
         audit('staff', (int)$res['id'], 'login');
         redirect('/portal/staff/');

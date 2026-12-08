@@ -8,7 +8,11 @@ function page_header(string $title, string $area = 'public', ?array $user = null
         $nav = ['/portal/' => 'Dashboard', '/portal/application.php' => 'Application form', '/portal/documents.php' => 'Documents'];
     } elseif ($area === 'staff' && $user) {
         $nav = ['/portal/staff/' => 'Applications'];
-        if ($user['role'] === 'admin') $nav['/portal/staff/users.php'] = 'Staff accounts';
+        if ($user['role'] === 'admin') {
+            $nav['/portal/staff/users.php'] = 'Staff';
+            $nav['/portal/staff/activity.php'] = 'Activity';
+            $nav['/portal/staff/retention.php'] = 'Retention';
+        }
     }
     $here = strtok($_SERVER['REQUEST_URI'] ?? '', '?');
     ?><!doctype html>
@@ -173,4 +177,28 @@ function render_answers(array $data): string
 function stage_badge(string $stage): string
 {
     return '<span class="p-stage s-' . e($stage) . '">' . e(stage_label($stage)) . '</span>';
+}
+
+function doc_status_badge(array $d): string
+{
+    switch ($d['status']) {
+        case 'approved': return '<span class="p-doc-st ok">Approved</span>';
+        case 'reupload': return '<span class="p-doc-st bad" title="' . e($d['review_note']) . '">Upload again</span>';
+        case 'deleted': return '<span class="p-doc-st">Deleted</span>';
+        default: return '<span class="p-doc-st">Waiting for review</span>';
+    }
+}
+
+function activity_label(string $action): string
+{
+    $map = ['register' => 'Signed up', 'verify_email' => 'Confirmed email', 'login' => 'Signed in', 'submit' => 'Submitted the application',
+        'resubmit' => 'Resubmitted the application', 'upload' => 'Uploaded a document', 'remove_doc' => 'Removed a document',
+        'view_app' => 'Opened the application', 'view_doc' => 'Viewed a document', 'download_doc' => 'Downloaded a document',
+        'download_zip' => 'Downloaded all files (ZIP)', 'note' => 'Added a note', 'message' => 'Sent a message', 'assign' => 'Changed the counsellor',
+        'doc_approved' => 'Approved a document', 'doc_reupload' => 'Asked for a document again', 'purge_files' => 'Deleted the files (retention)',
+        'password_reset' => 'Reset password', 'staff_add' => 'Added a staff account', 'staff_disable' => 'Disabled a staff account',
+        'staff_enable' => 'Enabled a staff account', 'staff_reset' => 'Sent a staff password reset', 'setup_admin' => 'Created the admin account',
+        'export_csv' => 'Exported the application list', 'login_code_sent' => 'Was sent a sign-in code', 'login_code_failed' => 'Entered a wrong sign-in code'];
+    if (strpos($action, 'stage:') === 0) return 'Changed stage to ' . stage_label(substr($action, 6));
+    return $map[$action] ?? $action;
 }

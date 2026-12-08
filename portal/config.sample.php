@@ -34,5 +34,13 @@ return [
     'staff_idle_minutes' => 30,
     'student_idle_minutes' => 120,
 
+    // Staff sign-in: after the password, also ask for a 6-digit code sent by email.
+    // Turn on only once you have checked that portal emails arrive reliably.
+    'staff_login_code' => false,
+
+    // Retention: documents of applications closed this many months ago can be deleted
+    // (Staff area > Retention, or the cron script portal/cron/retention.php).
+    'retention_months' => 12,
+
     'timezone' => 'Asia/Dhaka',
 ];

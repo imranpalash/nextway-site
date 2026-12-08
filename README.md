@@ -60,9 +60,11 @@ Zip the contents of this folder (not the folder itself), upload the zip to `publ
 ## Student portal
 
 `/portal/` lets students create an account, fill in the study abroad application form, upload their
-documents, and follow their application's progress. Counsellors sign in at `/portal/staff/` to see every
-application, view and download documents, add internal notes and move applications through their stages
-(each change emails the student).
+documents, message their counsellor and follow their application's progress. Counsellors sign in at
+`/portal/staff/` to see every application, approve documents or ask for a new copy, download everything as one
+ZIP, message the student, add internal notes, assign a counsellor and move applications through their stages
+(each change emails the student). Admins also get **Staff** (accounts), **Activity** (who viewed or downloaded
+what) and **Retention** (delete files of long-closed applications). The application list exports to Excel (CSV).
 
 Files are stored on the hosting disk in a private folder **outside `public_html`**, so they have no web
 address. They can only be opened through `portal/file.php`, which checks that the person is signed in and
@@ -71,7 +73,7 @@ allowed to see that file.
 | What | Where |
 |---|---|
 | Form questions, countries, offices, stages, document checklist | `portal/lib/form_schema.php` |
-| Upload limits, email addresses, sign-in lock-out | `/home/<cpanel-user>/nextway_portal_config.php` (copy of `portal/config.sample.php`) |
+| Upload limits, email addresses, sign-in lock-out, staff sign-in code, retention period | `/home/<cpanel-user>/nextway_portal_config.php` (copy of `portal/config.sample.php`) |
 | Database tables | `portal/sql/schema.mysql.sql` |
 | Look | `portal/portal.css` (on top of the site's `style.css`) |
 
@@ -99,8 +101,15 @@ allowed to see that file.
   Download a full backup regularly.
 - **Disk space:** each student uses roughly 20–50 MB. Check usage in cPanel's sidebar.
 - **Forgotten staff password:** an admin clicks **Send reset link** on Staff accounts.
-- **Old applications:** the privacy policy promises to delete documents within 12 months after an application is closed.
-  Until automatic clean-up is added, delete the application's `app-<number>` folder in `nextway_portal_files` by hand.
+- **Old applications:** the privacy policy promises to delete documents within 12 months after an application is
+  **Closed**. Once a month, open **Retention** in the staff area and delete what is listed, or let it run by itself:
+  cPanel → **Cron Jobs** → Once Per Month →
+  `/usr/local/bin/php /home/<cpanel-user>/public_html/portal/cron/retention.php`
+  (check the PHP path in cPanel's Cron Jobs page).
+- **Extra sign-in step for staff:** set `'staff_login_code' => true` in the settings file to email staff a 6-digit
+  code after their password. Turn it on only once you have seen portal emails arrive reliably, or staff could be
+  locked out.
+- **ZIP downloads** need PHP's `zip` extension (cPanel → **Select PHP Version** → Extensions), which is usually on.
 
 ### Running the portal tests
 Needs PHP 8 (with `pdo_sqlite`, `fileinfo`, `gd`), Node 18+ and Playwright with Chromium:
@@ -108,7 +117,9 @@ Needs PHP 8 (with `pdo_sqlite`, `fileinfo`, `gd`), Node 18+ and Playwright with 
 bash tests/portal/run.sh
 ```
 It starts PHP's built-in server with a throwaway SQLite database and walks through sign-up, the form, uploads,
-staff review and the security checks in a real browser.
+staff review and the security checks in a real browser. To run against MySQL/MariaDB instead, set
+`PORTAL_TEST_MYSQL_DSN`, `PORTAL_TEST_MYSQL_USER` and `PORTAL_TEST_MYSQL_PASS` to an empty test database.
+After changing `schema.mysql.sql`, run `python3 tests/portal/make-sqlite-schema.py`.
 
 ## Local preview
 ```

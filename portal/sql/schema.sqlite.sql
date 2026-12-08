@@ -1,4 +1,4 @@
--- Nextway student portal — SQLite schema, generated from schema.mysql.sql. Used by the automated tests only.
+-- Nextway student portal — SQLite schema, generated from schema.mysql.sql by tests/portal/make-sqlite-schema.py. Used by the automated tests only.
 
 
 CREATE TABLE students (
@@ -38,6 +38,8 @@ CREATE TABLE applications (
   office VARCHAR(40) NOT NULL DEFAULT '',
   form_data TEXT NOT NULL,
   submitted_at DATETIME NULL,
+  closed_at DATETIME NULL,
+  files_purged_at DATETIME NULL,
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   UNIQUE (ref),
@@ -56,6 +58,8 @@ CREATE TABLE documents (
   size_bytes INTEGER NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'uploaded',
   review_note VARCHAR(500) NOT NULL DEFAULT '',
+  reviewed_by INTEGER NULL,
+  reviewed_at DATETIME NULL,
   uploaded_at DATETIME NOT NULL,
   removed_at DATETIME NULL,
   FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
@@ -66,6 +70,18 @@ CREATE TABLE notes (
   application_id INTEGER NOT NULL,
   staff_id INTEGER NULL,
   body TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
+  FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE SET NULL
+);
+
+CREATE TABLE messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL,
+  sender_type VARCHAR(10) NOT NULL,
+  staff_id INTEGER NULL,
+  body TEXT NOT NULL,
+  read_at DATETIME NULL,
   created_at DATETIME NOT NULL,
   FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
   FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE SET NULL

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -26,6 +27,16 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
+const CONFIG = path.join(WORK, 'config.php');
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const sql = (query) => JSON.parse(execFileSync('php', [path.join(HERE, 'sql.php'), CONFIG, query]).toString());
+const setConfig = async (key, value) => {
+  const src = fs.readFileSync(CONFIG, 'utf8');
+  const re = new RegExp(`\\s*'${key}' => [^\\n]*,`);
+  const line = `\n  '${key}' => ${JSON.stringify(value)},`;
+  fs.writeFileSync(CONFIG, re.test(src) ? src.replace(re, line) : src.replace(/array \(/, 'array (' + line));
+  await new Promise(r => setTimeout(r, 2500)); // let PHP's opcache notice the change
+};
 const mails = () => fs.readFileSync(MAIL, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
 const lastMailTo = (to) => mails().filter(m => m.to === to).at(-1);
 const linkIn = (mail) => mail.body.match(/https?:\/\/\S+token=[a-f0-9]{64}/)[0];
@@ -237,6 +248,7 @@ test('another student cannot reach the first student\'s files', async () => {
   const page = await newPage();
   await registerStudent(page, S2);
   await verifyEmail(page, S2.email);
+  state.s2 = page;
   const res = await page.request.get(state.docUrl, { maxRedirects: 0 });
   assert.equal(res.status(), 404);
   // nor guess other ids
@@ -346,6 +358,198 @@ test('admin adds a counsellor, who sets a password and cannot manage staff', asy
   await page.context().clearCookies();
   await staffLogin(page, 'counsellor@example.test', 'counsellor-pass-1');
   assert.match(await flash(page), /do not match/);
+});
+
+test('phase 2: counsellor reviews documents and asks for a new copy', async () => {
+  const staff = state.staff;
+  await staff.goto('/portal/staff/application.php?id=1');
+  const row = staff.locator('tr', { hasText: 'Passport (bio page)' });
+  await row.locator('summary').click();
+  await row.locator('button[value=reupload]').click();
+  assert.match(await flash(staff), /write why/);
+  const row2 = staff.locator('tr', { hasText: 'Passport (bio page)' });
+  await row2.locator('summary').click();
+  await row2.locator('input[name=note]').fill('The photo page is blurry.');
+  await row2.locator('button[value=reupload]').click();
+  assert.match(await flash(staff), /asked to upload it again/);
+  assert.match(lastMailTo(S1.email).body, /blurry/);
+
+  const page = state.s1;
+  await page.goto('/portal/');
+  assert.match(await flash(page), /One document needs uploading again/);
+  await page.goto('/portal/documents.php');
+  assert.match(await flash(page), /blurry/);
+  assert.match(await upload(page, 'passport', 'passport.pdf'), /Uploaded/);
+  // remove the flagged copy (allowed even though the form is locked)
+  const flagged = page.locator('.p-file', { has: page.locator('.p-doc-st.bad') });
+  page.once('dialog', d => d.accept());
+  await Promise.all([page.waitForURL('**/portal/documents.php'), flagged.locator('button:has-text("Remove")').click()]);
+  assert.match(await flash(page), /Removed/);
+  assert.equal(await page.locator('.p-doc-st.bad').count(), 0);
+
+  await staff.goto('/portal/staff/application.php?id=1');
+  const fresh = staff.locator('tbody tr', { hasText: 'Passport (bio page)' }).filter({ hasText: 'Waiting for review' });
+  await fresh.locator('summary').click();
+  await fresh.locator('button[value=approve]').click();
+  assert.match(await flash(staff), /approved/);
+  await page.goto('/portal/documents.php');
+  const approved = page.locator('.p-file', { has: page.locator('.p-doc-st.ok') });
+  assert.equal(await approved.count(), 1);
+  assert.equal(await approved.locator('button:has-text("Remove")').count(), 0, 'approved files cannot be removed');
+});
+
+test('phase 2: messages go both ways, with emails and unread markers', async () => {
+  const staff = state.staff, page = state.s1;
+  await staff.goto('/portal/staff/application.php?id=1');
+  await staff.fill('#sm', 'Hi Ayesha, can you visit the Tangail office on Sunday?');
+  await staff.click('#messages button[type=submit]');
+  assert.match(await flash(staff), /Message sent/);
+  assert.match(lastMailTo(S1.email).body, /visit the Tangail office/);
+
+  await page.goto('/portal/');
+  assert.match(await flash(page), /new message/);
+  assert.match(await page.locator('.p-msgs').innerText(), /Tangail office/);
+  await page.fill('#m-body', 'Yes, I will come at 11 am.');
+  await page.click('.p-msg-form button[type=submit]');
+  await page.waitForURL('**/portal/#messages');
+  assert.match(await page.locator('.p-msgs').innerText(), /11 am/);
+  assert.match(lastMailTo('office@example.test').body, /11 am/, 'unassigned: goes to the office inbox');
+
+  await staff.goto('/portal/staff/');
+  assert.match(await staff.locator('.p-pill.msg').innerText(), /1/);
+  await staff.goto('/portal/staff/application.php?id=1');
+  await staff.goto('/portal/staff/');
+  assert.equal(await staff.locator('.p-pill.msg').count(), 0, 'opening the application marks messages read');
+});
+
+test('phase 2: admin assigns a counsellor; student messages then go to them', async () => {
+  const admin = state.staff;
+  await admin.goto('/portal/staff/users.php');
+  await admin.fill('#n-name', 'Counsellor Two');
+  await admin.fill('#n-email', 'two@example.test');
+  await admin.click('button:has-text("Create account")');
+  const c2 = await newPage();
+  await c2.goto(linkIn(lastMailTo('two@example.test')));
+  await c2.fill('#rp-pw', 'counsellor-two-pass'); await c2.fill('#rp-pw2', 'counsellor-two-pass');
+  await c2.click('button[type=submit]');
+  await staffLogin(c2, 'two@example.test', 'counsellor-two-pass');
+  await c2.waitForURL('**/portal/staff/');
+  state.c2 = c2;
+
+  await admin.goto('/portal/staff/application.php?id=1');
+  await admin.selectOption('#as', { label: 'Counsellor Two' });
+  await admin.click('.p-assign button');
+  assert.match(await flash(admin), /Assigned to Counsellor Two/);
+  assert.match(lastMailTo('two@example.test').subject, /assigned to you/);
+
+  await c2.goto('/portal/staff/?counsellor=me');
+  assert.equal(await c2.locator('.p-list tbody tr a', { hasText: 'NW-' }).count(), 1);
+  await c2.goto('/portal/staff/?counsellor=none');
+  assert.match(await c2.locator('.p-list tbody').innerText(), /No applications match/);
+  // a counsellor cannot reassign someone else's application
+  await c2.goto('/portal/staff/application.php?id=1');
+  const csrf = await c2.locator('input[name=csrf]').first().inputValue();
+  await c2.request.post('/portal/staff/application.php?id=1', { form: { csrf, action: 'assign', counsellor_id: '0' } });
+  await admin.goto('/portal/staff/application.php?id=1');
+  assert.match(await admin.locator('.p-staff-grid aside').innerText(), /Counsellor Two/);
+
+  const page = state.s1;
+  await page.goto('/portal/');
+  await page.fill('#m-body', 'Is my bank statement OK now?');
+  await page.click('.p-msg-form button[type=submit]');
+  await page.waitForURL('**/portal/#messages');
+  assert.match(lastMailTo('two@example.test').body, /bank statement OK/);
+});
+
+test('phase 2: ZIP of all files and CSV export', async () => {
+  const staff = state.staff;
+  const zip = await staff.request.get('/portal/staff/zip.php?id=1');
+  assert.equal(zip.status(), 200);
+  assert.equal(zip.headers()['content-type'], 'application/zip');
+  const buf = await zip.body();
+  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  const names = buf.toString('latin1');
+  assert.ok(names.includes('Passport (bio page) - passport.pdf'), 'files are named by document type');
+  assert.ok(!names.includes('blurry'));
+
+  const csv = await staff.request.get('/portal/staff/?country=Germany&export=csv');
+  assert.equal(csv.status(), 200);
+  assert.match(csv.headers()['content-disposition'], /nextway-applications-.*\.csv/);
+  const text = (await csv.body()).toString('utf8');
+  assert.ok(text.startsWith('\ufeffRef,Student,Phone'));
+  assert.match(text, /NW-\d{4}-0001,"Ayesha <script>alert\(1\)<\/script> Rahman"/);
+  assert.match(text, /Counsellor Two/);
+
+  // students cannot use staff downloads
+  const s = await state.s1.request.get('/portal/staff/zip.php?id=1', { maxRedirects: 0 });
+  assert.equal(s.status(), 303);
+});
+
+test('phase 2: activity log is admin only and records downloads', async () => {
+  await state.staff.goto('/portal/staff/activity.php');
+  const text = await state.staff.locator('.p-table').innerText();
+  assert.match(text, /Downloaded all files \(ZIP\)/);
+  assert.match(text, /Asked for a document again/);
+  assert.match(text, /Exported the application list/);
+  const r = await state.c2.request.get('/portal/staff/activity.php');
+  assert.equal(r.status(), 403);
+  await state.staff.goto('/portal/staff/application.php?id=1');
+  await state.staff.click('text=Activity log');
+  assert.match(await state.staff.locator('.p-activity').innerText(), /Approved a document/);
+});
+
+test('phase 2: optional email sign-in code for staff', async () => {
+  await setConfig('staff_login_code', true);
+  try {
+    const page = await newPage();
+    await staffLogin(page, 'two@example.test', 'counsellor-two-pass');
+    await page.waitForURL('**/staff/code.php');
+    // the password alone does not open the staff area
+    await page.goto('/portal/staff/');
+    assert.match(page.url(), /staff\/login\.php$/);
+    await page.goto('/portal/staff/code.php');
+    await page.fill('#c-code', '000000');
+    await page.click('button[type=submit]');
+    const code = lastMailTo('two@example.test').subject.match(/(\d{6})$/)[1];
+    if (code !== '000000') assert.match(await flash(page), /not right/);
+    await page.fill('#c-code', code);
+    await page.click('button[type=submit]');
+    await page.waitForURL('**/portal/staff/');
+  } finally {
+    await setConfig('staff_login_code', false);
+  }
+});
+
+test('phase 2: retention deletes files of long-closed applications only', async () => {
+  const s2 = state.s2;
+  assert.match(await upload(s2, 'passport', 'passport.pdf'), /Uploaded/);
+  const appId = sql(`SELECT id FROM applications WHERE student_id = (SELECT id FROM students WHERE email = '${S2.email}')`)[0].id;
+  const folder = path.join(WORK, 'files', `app-${appId}`);
+  assert.equal(fs.readdirSync(folder).length, 1);
+
+  const admin = state.staff;
+  await admin.goto(`/portal/staff/application.php?id=${appId}`);
+  await admin.selectOption('#stage', 'closed');
+  await admin.click('button:has-text("Update and email student")');
+  await admin.goto('/portal/staff/retention.php');
+  assert.match(await admin.locator('main').innerText(), /Nothing is due/, 'just closed: not due yet');
+
+  sql(`UPDATE applications SET closed_at = '2020-01-01 00:00:00' WHERE id = ${appId}`);
+  await admin.goto('/portal/staff/retention.php');
+  assert.equal(await admin.locator('tbody tr').count(), 1, 'only the long-closed application is listed');
+  admin.once('dialog', d => d.accept());
+  await admin.click('button:has-text("Delete files")');
+  assert.match(await flash(admin), /Deleted 1 file from 1 application/);
+  assert.ok(!fs.existsSync(folder) || fs.readdirSync(folder).length === 0, 'files gone from disk');
+  assert.ok(fs.existsSync(path.join(WORK, 'files', 'app-1')), 'other applications untouched');
+  await admin.goto(`/portal/staff/application.php?id=${appId}`);
+  assert.match(await admin.locator('.p-warn').first().innerText(), /deleted .* retention/);
+
+  // the cron script works from the command line and is hidden from the web
+  const out = execFileSync('php', [path.join(HERE, '../../portal/cron/retention.php')], { env: { ...process.env, NEXTWAY_PORTAL_CONFIG: CONFIG } }).toString();
+  assert.match(out, /deleted 0 files from 0 applications/);
+  const web = await admin.request.get('/portal/cron/retention.php');
+  assert.equal(web.status(), 404);
 });
 
 test('student password reset works once', async () => {

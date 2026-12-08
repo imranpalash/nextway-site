@@ -9,6 +9,10 @@ $missingDocs = missing_documents($app);
 $docCount = (int)q_val('SELECT COUNT(*) FROM documents WHERE application_id = ? AND removed_at IS NULL', [$app['id']]);
 $history = q_all('SELECT stage, message, created_at FROM stage_history WHERE application_id = ? ORDER BY id DESC', [$app['id']]);
 $done = count($steps) - count($missing);
+$flagged = (int)q_val("SELECT COUNT(*) FROM documents WHERE application_id = ? AND removed_at IS NULL AND status = 'reupload'", [$app['id']]);
+$messages = app_messages((int)$app['id']);
+$unread = count(array_filter($messages, fn($m) => $m['sender_type'] === 'staff' && !$m['read_at']));
+mark_read((int)$app['id'], 'staff');
 
 page_header('Dashboard', 'student', $student);
 ?>
@@ -25,6 +29,8 @@ page_header('Dashboard', 'student', $student);
 <?php if ($app['stage'] === 'docs_needed' && $history && $history[0]['message'] !== ''): ?>
 <div class="p-flash info"><b>Message from your counsellor:</b><br><?= nl2br(e($history[0]['message'])) ?></div>
 <?php endif; ?>
+<?php if ($flagged): ?><div class="p-flash error"><a href="/portal/documents.php"><?= $flagged === 1 ? 'One document needs' : $flagged . ' documents need' ?> uploading again.</a></div><?php endif; ?>
+<?php if ($unread): ?><div class="p-flash info"><a href="#messages">You have <?= $unread === 1 ? 'a new message' : $unread . ' new messages' ?> from your counsellor.</a></div><?php endif; ?>
 </div>
 
 <div class="p-grid2">
@@ -55,6 +61,17 @@ page_header('Dashboard', 'student', $student);
 <?php endif; ?>
 </div>
 <?php endif; ?>
+
+<h2 class="p-h2" id="messages">Messages</h2>
+<div class="p-card">
+<p class="muted">Questions about your application? Write to your counsellor here. You will also get their reply by email.</p>
+<?= render_messages($messages, 'student') ?>
+<form method="post" action="/portal/messages.php" class="p-msg-form">
+<?= csrf_field() ?>
+<div class="field"><label for="m-body" class="sr-only">Your message</label><textarea id="m-body" name="body" rows="3" maxlength="3000" required placeholder="Write a message…"></textarea></div>
+<button class="btn btn-blue btn-sm" type="submit">Send message</button>
+</form>
+</div>
 
 <?php if ($history): ?>
 <h2 class="p-h2">Progress</h2>

@@ -27,7 +27,9 @@ if (is_post()) {
         }
     } elseif ($action === 'remove') {
         $doc = q_one('SELECT * FROM documents WHERE id = ? AND application_id = ? AND removed_at IS NULL', [(int)($_POST['doc_id'] ?? 0), $app['id']]);
-        if ($doc && student_can_edit($app) && $doc['status'] !== 'approved') {
+        // Any file the counsellor asked to replace can go; otherwise only while the form is open, and never an approved one.
+        $canRemove = $doc && $doc['status'] !== 'approved' && ($doc['status'] === 'reupload' ? student_can_upload($app) : student_can_edit($app));
+        if ($canRemove) {
             // Kept on disk for the counsellor; hidden from the student's list.
             q('UPDATE documents SET removed_at = ? WHERE id = ?', [now(), $doc['id']]);
             audit('student', (int)$student['id'], 'remove_doc', (int)$app['id'], (string)$doc['id']);
@@ -43,11 +45,18 @@ $docs = q_all('SELECT * FROM documents WHERE application_id = ? AND removed_at I
 $byType = [];
 foreach ($docs as $d) $byType[$d['doc_type']][] = $d;
 $used = student_usage_bytes((int)$app['id']);
+$flagged = array_filter($docs, fn($d) => $d['status'] === 'reupload');
 
 page_header('Documents', 'student', $student);
 ?>
 <div class="p-head"><div><span class="kicker">Documents</span><h1>Upload your documents</h1></div><?= stage_badge($app['stage']) ?></div>
 <p class="muted">PDF, JPG or PNG, up to <?= (int)$c['max_file_mb'] ?> MB each. Scan or photograph each page clearly. Your files are stored privately and only Nextway counsellors can see them.</p>
+
+<?php if ($flagged): ?>
+<div class="p-flash error" role="alert"><b>Your counsellor needs <?= count($flagged) === 1 ? 'one file' : count($flagged) . ' files' ?> again.</b> Upload a new copy, then remove the old one.<ul>
+<?php foreach ($flagged as $d): ?><li><?= e($d['label']) ?> (<?= e($d['original_name']) ?>): <?= e($d['review_note']) ?></li><?php endforeach; ?>
+</ul></div>
+<?php endif; ?>
 
 <?php if (student_can_upload($app)): ?>
 <form class="p-card p-upload" method="post" enctype="multipart/form-data">
@@ -69,7 +78,8 @@ page_header('Documents', 'student', $student);
 <thead><tr><th scope="col">Document</th><th scope="col">Files</th></tr></thead>
 <tbody>
 <?php foreach (DOC_TYPES as $k => [$label, $req]): $files = $byType[$k] ?? []; if (!$files && $k === 'other') continue; ?>
-<tr class="<?= $files ? 'has' : ($req ? 'need' : '') ?>">
+<?php $ok = (bool)array_filter($files, fn($d) => $d['status'] !== 'reupload'); ?>
+<tr class="<?= $ok ? 'has' : ($req ? 'need' : '') ?>">
 <th scope="row"><?= e($label) ?><?= $req ? ' <span class="req">*</span>' : '' ?></th>
 <td>
 <?php if (!$files): ?><span class="muted"><?= $req ? 'Required, not uploaded yet' : 'Optional' ?></span><?php endif; ?>
@@ -78,7 +88,8 @@ page_header('Documents', 'student', $student);
 <a href="/portal/file.php?id=<?= (int)$d['id'] ?>&amp;view=1" target="_blank" rel="noopener"><?= e($d['original_name']) ?></a>
 <?php if ($k === 'other'): ?><small>(<?= e($d['label']) ?>)</small><?php endif; ?>
 <small class="muted"><?= e(fmt_bytes((int)$d['size_bytes'])) ?> · <?= e(fmt_date($d['uploaded_at'])) ?></small>
-<?php if (student_can_edit($app) && $d['status'] !== 'approved'): ?>
+<?= doc_status_badge($d) ?>
+<?php if ($d['status'] !== 'approved' && ($d['status'] === 'reupload' ? student_can_upload($app) : student_can_edit($app))): ?>
 <form method="post" class="p-inline"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="doc_id" value="<?= (int)$d['id'] ?>"><button type="submit" class="p-link-btn" data-confirm="Remove this file?">Remove</button></form>
 <?php endif; ?>
 </div>
