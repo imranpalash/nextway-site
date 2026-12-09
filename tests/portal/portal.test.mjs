@@ -498,6 +498,16 @@ test('phase 2: activity log is admin only and records downloads', async () => {
   assert.match(await state.staff.locator('.p-activity').innerText(), /Approved a document/);
 });
 
+test('admin can send a test email', async () => {
+  const admin = state.staff;
+  await admin.goto('/portal/staff/email-test.php');
+  await admin.fill('#t-to', 'check@example.test');
+  await admin.click('button:has-text("Send test email")');
+  assert.match(await flash(admin), /accepted the email for check@example.test/);
+  assert.match(lastMailTo('check@example.test').subject, /test email/);
+  assert.equal((await state.c2.request.get('/portal/staff/email-test.php')).status(), 403);
+});
+
 test('phase 2: optional email sign-in code for staff', async () => {
   await setConfig('staff_login_code', true);
   try {

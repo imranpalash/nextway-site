@@ -12,6 +12,7 @@ function page_header(string $title, string $area = 'public', ?array $user = null
             $nav['/portal/staff/users.php'] = 'Staff';
             $nav['/portal/staff/activity.php'] = 'Activity';
             $nav['/portal/staff/retention.php'] = 'Retention';
+            $nav['/portal/staff/email-test.php'] = 'Test email';
         }
     }
     $here = strtok($_SERVER['REQUEST_URI'] ?? '', '?');
@@ -198,7 +199,7 @@ function activity_label(string $action): string
         'doc_approved' => 'Approved a document', 'doc_reupload' => 'Asked for a document again', 'purge_files' => 'Deleted the files (retention)',
         'password_reset' => 'Reset password', 'staff_add' => 'Added a staff account', 'staff_disable' => 'Disabled a staff account',
         'staff_enable' => 'Enabled a staff account', 'staff_reset' => 'Sent a staff password reset', 'setup_admin' => 'Created the admin account',
-        'export_csv' => 'Exported the application list', 'login_code_sent' => 'Was sent a sign-in code', 'login_code_failed' => 'Entered a wrong sign-in code'];
+        'export_csv' => 'Exported the application list', 'login_code_sent' => 'Was sent a sign-in code', 'login_code_failed' => 'Entered a wrong sign-in code', 'email_test' => 'Sent a test email'];
     if (strpos($action, 'stage:') === 0) return 'Changed stage to ' . stage_label(substr($action, 6));
     return $map[$action] ?? $action;
 }
