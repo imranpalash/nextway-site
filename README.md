@@ -111,6 +111,14 @@ allowed to see that file.
   locked out.
 - **ZIP downloads** need PHP's `zip` extension (cPanel → **Select PHP Version** → Extensions), which is usually on.
 
+### Emails not arriving
+The portal sends email with PHP `mail()` from `from_email` (default `no-reply@nextwayedu.com`). If emails don't arrive:
+1. Check the spam / promotions folder.
+2. Admin → **Test email** sends a test and says whether the server accepted it.
+3. cPanel → **Track Delivery**: search the recipient address to see whether the email was delivered, deferred or rejected, and why.
+4. cPanel → **Email Accounts**: create the `no-reply@nextwayedu.com` mailbox, so the sender address really exists.
+5. cPanel → **Email Deliverability**: `nextwayedu.com` should show SPF and DKIM as valid. If it shows problems and your DNS is managed in cPanel/Namecheap, click **Repair**. If your email is hosted elsewhere (Namecheap Private Email, Google Workspace…), add the record cPanel suggests to your existing SPF record instead of replacing it.
+
 ### Running the portal tests
 Needs PHP 8 (with `pdo_sqlite`, `fileinfo`, `gd`), Node 18+ and Playwright with Chromium:
 ```
