@@ -8,8 +8,25 @@ require __DIR__ . '/lib/bootstrap.php';
 try {
     $count = (int)q_val('SELECT COUNT(*) FROM staff');
 } catch (PDOException $ex) {
+    // Say which part is wrong, without printing the server's raw error (it can contain names and paths).
+    $num = (int)($ex->errorInfo[1] ?? 0) ?: (int)$ex->getCode();
+    $raw = $ex->getMessage();
+    if ($num === 1045 || stripos($raw, 'Access denied for user') !== false && stripos($raw, 'to database') === false) {
+        $why = 'The database <b>user name or password</b> is wrong. Check <code>db_user</code> and <code>db_pass</code> in the settings file. Both the database and the user names start with your cPanel username, for example <code>abcd1234_portal</code>. If unsure, set a new password (letters and numbers only) in cPanel → MySQL Databases → Current Users.';
+    } elseif ($num === 1044 || stripos($raw, 'to database') !== false) {
+        // MySQL gives this same answer for a misspelt database name, so both causes are named.
+        $why = 'The user name and password are right, but the user <b>cannot open that database</b>. Either the <b>database name</b> after <code>dbname=</code> is misspelt (copy it exactly from cPanel → MySQL Databases → Current Databases), or <b>the user is not attached to it</b> (Add User to Database, pick both, then tick ALL PRIVILEGES).';
+    } elseif ($num === 1049 || stripos($raw, 'Unknown database') !== false) {
+        $why = 'The <b>database name</b> after <code>dbname=</code> in the settings file does not exist. Copy it exactly from cPanel → MySQL Databases → Current Databases.';
+    } elseif ($num === 1146 || stripos($raw, "doesn't exist") !== false || stripos($raw, 'no such table') !== false) {
+        $why = 'The database connection works, but <b>the tables are missing</b>. In phpMyAdmin, click the portal database on the left, then Import <code>portal/sql/schema.mysql.sql</code>.';
+    } elseif ($num === 2002 || $num === 2005 || stripos($raw, 'connect') !== false) {
+        $why = 'The portal <b>cannot reach the database server</b>. Keep <code>host=localhost</code> in <code>db_dsn</code>.';
+    } else {
+        $why = 'The database gave an unexpected error (code ' . e((string)$num) . '). Check the database details in the settings file.';
+    }
     page_header('Setup');
-    echo '<div class="p-auth"><div class="p-card"><h1>Database not ready</h1><p>Import <code>portal/sql/schema.mysql.sql</code> in phpMyAdmin first, and check the database details in the portal config file.</p></div></div>';
+    echo '<div class="p-auth"><div class="p-card"><h1>Database not ready</h1><p>' . $why . '</p><p class="muted">Save the settings file, then reload this page. No redeploy is needed.</p></div></div>';
     page_footer();
     exit;
 }
